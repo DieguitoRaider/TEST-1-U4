@@ -1,0 +1,151 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{csquotes}
+\usepackage{amsmath,amsfonts,amssymb,mathtools,bm}
+\usepackage[%
+    backend=biber,
+    style=authoryear,
+    natbib=true,
+    doi=false,
+    isbn=false,
+    url=false,
+    sorting=nyt,
+    giveninits=true,
+    uniquename=false,
+    maxbibnames=15,
+    maxcitenames=2,
+    dashed=false,
+]{biblatex}
+
+\begin{filecontents*}{bibfile.bib}
+@article{Pedregosa2011,
+  author  = {Pedregosa, F. and Varoquaux, G. and Gramfort, A. and Michel, V. and Thirion, B. and Grisel, O. and Blondel, M. and Prettenhofer, P. and Weiss, R. and Dubourg, V. and Vanderplas, J. and Passos, A. and Cournapeau, D. and Brucher, M. and Perrot, M. and Duchesnay, E.},
+  title   = {Scikit-learn: Machine Learning in Python},
+  journal = {Journal of Machine Learning Research},
+  volume  = {12},
+  pages   = {2825--2830},
+  year    = {2011}
+}
+@book{Timoshenko1955,
+  author    = {Timoshenko, Stephen P.},
+  title     = {Strength of Materials, Part I: Elementary Theory and Problems},
+  edition   = {3},
+  publisher = {D. Van Nostrand Company},
+  year      = {1955}
+}
+\end{filecontents*}
+\addbibresource{bibfile.bib}
+
+% Paquetes opcionales de la plantilla
+\usepackage{graphicx}
+\usepackage{siunitx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\setlist[itemize]{label=-}
+
+% Formato del borrador
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[right=2cm,left=2.5cm,top=2.0cm,bottom=2.0cm,headsep=0.8cm,footskip=1.2cm]{geometry}
+
+% Headings
+\title{TEST 8: DIAGNÓSTICO DE FUGA DE INFORMACIÓN Y REFERENCIA FÍSICA (EULER--BERNOULLI)}
+\author{Luis Diego Mundaca Sepúlveda\\
+       {\footnotesize Departamento de Ingeniería en Obras Civiles, Universidad de Santiago de Chile}
+}
+\date{\today}
+
+% Document information
+\usepackage{hyperref}
+\hypersetup{
+    pdfauthor = {Luis Diego Mundaca Sepúlveda},
+    pdftitle = {Test 8 - Diagnóstico de fuga de información y referencia física},
+    pdfsubject = {Unidad 4 - Herramientas Computacionales II},
+    pdfkeywords = {data leakage, GroupShuffleSplit, Euler-Bernoulli, validación},
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+En el modelamiento computacional de materiales y elementos estructurales mediante aprendizaje automático, la presencia de múltiples estados de carga correlacionados por estructura exige protocolos estrictos de validación para evitar estimaciones optimistas del error. Este trabajo audita el flujo defectuoso \texttt{pipeline\_para\_auditar.py}, construido sobre 12 vigas (\texttt{beam\_id}) con 5 casos de carga cada una, corrigiendo las fugas de información (\emph{data leakage}) e incorporando una referencia analítica independiente de los datos de entrenamiento. Se reemplazó la partición aleatoria por filas por una división agrupada por estructura (\texttt{GroupShuffleSplit}) y se encapsuló el escalamiento (\texttt{StandardScaler}) dentro de un \texttt{Pipeline} ajustado exclusivamente sobre el conjunto de entrenamiento, contrastando las predicciones con la teoría elástica lineal de vigas de Euler--Bernoulli en unidades del Sistema Internacional. Los controles ejecutables confirman intersección nula de vigas entre entrenamiento y prueba ($\text{Vigas}_{\text{train}} \cap \text{Vigas}_{\text{test}} = \emptyset$), concluyendo que la separación por entidad estructural y el contraste físico son indispensables antes de desplegar modelos predictivos sobre estructuras nuevas.
+\end{abstract}
+
+\section{Introducción}
+
+El uso de modelos de regresión basados en datos para predecir respuestas estructurales, como la deflexión elástica de vigas bajo carga puntual, requiere garantizar que la evaluación de desempeño refleje la capacidad real de generalización hacia \textbf{estructuras nuevas}. Cuando un conjunto de datos contiene observaciones repetidas sobre una misma viga bajo distintos niveles de carga, tratar cada fila como independiente introduce fugas de información que invalidan las métricas de validación. El presente informe documenta la auditoría de \texttt{pipeline\_para\_auditar.py}, la implementación verificable de su corrección en \texttt{pipeline\_corregido.py} y el contraste contra un modelo analítico de referencia.
+
+\section{Desarrollo}
+
+Para asegurar la validez física y estadística del flujo de trabajo, se diagnosticaron los defectos del código base, se implementó una partición aislada por estructura y se estableció un \emph{baseline} analítico independiente de las etiquetas.
+
+\subsection{Diagnóstico de fuga de información}
+
+El conjunto de datos \texttt{datos\_vigas\_test08.csv} comprende 60 registros correspondientes a 12 vigas distintas (\texttt{beam\_id}), cada una sometida a 5 casos de carga. El Cuadro~\ref{table:auditoria} detalla los tres riesgos identificados en \texttt{pipeline\_para\_auditar.py}, su efecto al evaluar vigas fuera de muestra y la corrección aplicada.
+
+\begin{table}[hbt]
+\caption{Diagnóstico de problemas, causa raíz, sesgo en estructuras nuevas y corrección.}
+\footnotesize
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{p{3.0cm} X X}
+\toprule
+\textit{Problema / Riesgo} & \textit{Causa y Sesgo en Estructuras Nuevas} & \textit{Corrección Implementada} \\
+\midrule
+1. Escalamiento global previo a dividir & Se ejecuta \texttt{StandardScaler().fit\_transform(X)} sobre el 100\% de los datos. La media y desviación estándar de \texttt{test} se filtran al entrenamiento, subestimando el error real en vigas nuevas. & Encapsulamiento en \texttt{sklearn.pipeline.Pipeline}: el escalamiento (\texttt{.fit}) se ajusta únicamente sobre \texttt{X\_train} y luego transforma \texttt{X\_test} \citep{Pedregosa2011}. \\
+2. Partición aleatoria por filas & \texttt{train\_test\_split} separa casos de carga de una misma viga entre \texttt{train} y \texttt{test}. El modelo memoriza la rigidez flexural ($EI$) de vigas vistas e interpola la carga $P$, fallando ante geometrías o materiales nuevos. & Sustitución por \texttt{GroupShuffleSplit} agrupando por \texttt{beam\_id} ($75\%$ entrenamiento: 9 vigas; $25\%$ prueba: 3 vigas), aislando estructuras completas. \\
+3. Ausencia de control y referencia física & No existen controles ejecutables de grupos disjuntos ni contraste contra la mecánica estructural, arriesgando sobreajuste a datos sintéticos sin respaldo dimensional. & Aserciones ejecutables (\texttt{assert}) de intersección vacía y comparación contra la deflexión analítica de Euler--Bernoulli independiente de etiquetas. \\
+\bottomrule
+\end{tabularx}
+\label{table:auditoria}
+\end{table}
+
+\subsection{Corrección del procedimiento y comprobación reproducible}
+
+En \texttt{pipeline\_corregido.py} se empleó \texttt{GroupShuffleSplit(n\_splits=1, test\_size=0.25, random\_state=42)} utilizando \texttt{beam\_id} como variable de agrupación. Mientras la partición defectuosa por filas (\texttt{random\_state=7}) compartía vigas entre ambos subconjuntos, el flujo corregido impone tres aserciones obligatorias en tiempo de ejecución:
+\begin{itemize}
+    \item \textbf{Ausencia de solapamiento:} $\text{Vigas}_{\text{train}} \cap \text{Vigas}_{\text{test}} = \emptyset$ (0 vigas compartidas).
+    \item \textbf{Integridad de partición:} $9$ vigas ($45$ registros) en entrenamiento y $3$ vigas ($15$ registros) en prueba.
+    \item \textbf{Aislamiento estadístico:} Los parámetros $\mu_{\text{train}}$ y $\sigma_{\text{train}}$ guardados en \texttt{evidencia\_parametros\_scaler\_train.csv} dependen exclusivamente de \texttt{X\_train}.
+\end{itemize}
+
+\textbf{Trazabilidad:} La ejecución de \texttt{python pipeline\_corregido.py} dentro de \texttt{T08\_MundacaLuis.zip} regenera las salidas verificables bajo Python \texttt{[3.x.x]}, \texttt{pandas [x.x.x]}, \texttt{numpy [x.x.x]} y \texttt{scikit-learn [x.x.x]} (completar según \texttt{evidencia\_reporte\_auditoria.txt}).
+
+\subsection{Criterio físico y análisis de resultados}
+
+Para establecer una referencia independiente de las etiquetas de entrenamiento ($y_{\text{train}}$), se evaluó la teoría clásica de vigas de Euler--Bernoulli \citep{Timoshenko1955} verificando la homogeneidad dimensional en unidades del Sistema Internacional:
+
+\begin{equation}
+I = \frac{b \cdot h^3}{12} \quad [\si{\meter\tothe{4}}], \qquad \delta_{\text{EB}} = \frac{P \cdot L^3}{k \cdot E \cdot I} \times 1000 \quad [\si{\milli\meter}]
+\end{equation}
+
+donde $L$ es la luz de la viga ($\si{\meter}$), $b$ el ancho ($\si{\meter}$), $h$ la altura ($\si{\meter}$), $E$ el módulo de elasticidad ($\si{\pascal}$), $P$ la carga puntual ($\si{\newton}$) y $k$ el factor de condición de borde ($k = 48$ para viga simplemente apoyada con carga central; $k = 3$ para voladizo con carga en extremo libre). Los resultados obtenidos sobre las 3 vigas de prueba se presentan en el Cuadro~\ref{table:metricas}.
+
+\begin{table}[hbt]
+\caption{Comparativa de desempeño en vigas no vistas (valores desde \texttt{evidencia\_metricas\_test.csv}).}
+\footnotesize
+\centering
+\begin{tabular}{llcc}
+\toprule
+\textit{Modelo / Referencia Evaluada en Test} & \textit{Escalamiento} & \textit{MAE} [\si{\milli\meter}] & \textit{RMSE} [\si{\milli\meter}] \\
+\midrule
+Ridge Regression (\texttt{Pipeline} sin fuga por \texttt{beam\_id}) & Solo en \texttt{Train} & \texttt{[Valor MAE]} & \texttt{[Valor RMSE]} \\
+Baseline Físico Euler--Bernoulli ($k = 48$) & Analítico (SI $\rightarrow$ \si{\milli\meter}) & \texttt{[Valor MAE]} & \texttt{[Valor RMSE]} \\
+\bottomrule
+\end{tabular}
+\label{table:metricas}
+\end{table}
+
+\section{Conclusiones y perspectivas}
+
+La auditoría demostró que dividir aleatoriamente por filas y escalar globalmente antes de particionar invalida la evaluación de modelos sobre vigas con múltiples estados de carga, ya que filtra información estadística y permite memorizar la rigidez flexural ($EI$) de estructuras ya vistas. Al agrupar estrictamente por \texttt{beam\_id} mediante \texttt{GroupShuffleSplit}, encapsular \texttt{StandardScaler} en un \texttt{Pipeline} y contrastar contra el modelo analítico de Euler--Bernoulli, se garantiza una evaluación física y estadísticamente consistente para estructuras nuevas. Como perspectiva, se recomienda extender este protocolo hacia validación cruzada agrupada (\texttt{GroupKFold}) e incorporar restricciones físicas directamente en la función de pérdida del regresor.
+
+\paragraph{Declaración de uso de IA y fuentes:} Se utilizaron los datos sintéticos \texttt{datos\_vigas\_test08.csv}, el código base \texttt{pipeline\_para\_auditar.py} y las referencias bibliográficas citadas. Se empleó Inteligencia Artificial generativa (Gemini) como herramienta de apoyo para estructurar el uso de \texttt{GroupShuffleSplit} y \texttt{Pipeline} en \texttt{scikit-learn} y redactar la plantilla en \LaTeX; todo el análisis técnico, verificación de unidades y validación de resultados fueron ejecutados y auditados por el autor.
+
+\renewcommand*{\bibfont}{\footnotesize}
+\printbibliography
+
+\end{document}
