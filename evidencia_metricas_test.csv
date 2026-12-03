@@ -1,3 +1,0 @@
-Metodo,Unidad_Particion,Escalamiento,MAE_mm,RMSE_mm
-Ridge Regression (Pipeline sin fuga),beam_id (9 train / 3 test),Solo en Train,0.1769,0.2363
-Baseline Físico Euler-Bernoulli (k=48.0),N/A (Analítico sin entrenamiento),N/A (Unidades SI -> mm),0.783,0.8913
